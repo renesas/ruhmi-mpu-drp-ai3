@@ -19,6 +19,9 @@
 #include <fstream>
 #include <sstream>
 #include <algorithm>
+#include <chrono>
+#include <ctime>
+#include <iomanip>
 #include <unordered_map>
 
 #include <dirent.h>
@@ -104,6 +107,87 @@ struct NodeInfo {
   size_t               bytes_size = 0;
 };
 
+struct ProfileTiming {
+  std::chrono::system_clock::time_point timestamp;
+  std::chrono::steady_clock::time_point start;
+  std::chrono::steady_clock::time_point end;
+};
+
+namespace {
+
+std::string basename_without_trailing_slashes(const std::string& path) {
+  size_t end = path.find_last_not_of('/');
+  if (end == std::string::npos) return "";
+  size_t slash = path.find_last_of('/', end);
+  return path.substr(slash == std::string::npos ? 0 : slash + 1,
+                     end - (slash == std::string::npos ? 0 : slash + 1) + 1);
+}
+
+const char* profile_dtype_name(InOutDataType dtype) {
+  switch (dtype) {
+    case InOutDataType::FLOAT32: return "float32";
+    case InOutDataType::FLOAT16: return "float16";
+    case InOutDataType::INT32: return "int32";
+    case InOutDataType::INT64: return "int64";
+    case InOutDataType::OTHER: return "other";
+  }
+  return "other";
+}
+
+std::string profile_shape(const NodeInfo& node) {
+  std::ostringstream shape;
+  shape << profile_dtype_name(node.dtype) << '[';
+  for (size_t i = 0; i < node.shape.size(); ++i) {
+    if (i != 0) shape << ", ";
+    shape << node.shape[i];
+  }
+  shape << ']';
+  return shape.str();
+}
+
+std::string profile_shapes(const std::vector<NodeInfo>& nodes) {
+  std::ostringstream shapes;
+  for (size_t i = 0; i < nodes.size(); ++i) {
+    if (i != 0) shapes << ", ";
+    shapes << profile_shape(nodes[i]);
+  }
+  return shapes.str();
+}
+
+std::string csv_field(const std::string& value) {
+  if (value.find_first_of(",\"\r\n") == std::string::npos) return value;
+  std::string escaped;
+  escaped.reserve(value.size() + 2);
+  escaped.push_back('"');
+  for (char ch : value) {
+    if (ch == '"') escaped.push_back('"');
+    escaped.push_back(ch);
+  }
+  escaped.push_back('"');
+  return escaped;
+}
+
+bool format_utc_timestamp(std::chrono::system_clock::time_point timestamp,
+                          std::string& result) {
+  const auto seconds = std::chrono::floor<std::chrono::seconds>(timestamp);
+  const auto milliseconds =
+      std::chrono::duration_cast<std::chrono::milliseconds>(timestamp - seconds).count();
+  const std::time_t time_value = std::chrono::system_clock::to_time_t(seconds);
+  std::tm utc_time{};
+  if (gmtime_r(&time_value, &utc_time) == nullptr) return false;
+
+  char date_time[32];
+  if (std::strftime(date_time, sizeof(date_time), "%Y-%m-%dT%H:%M:%S", &utc_time) == 0) {
+    return false;
+  }
+  std::ostringstream formatted;
+  formatted << date_time << '.' << std::setfill('0') << std::setw(3) << milliseconds << 'Z';
+  result = formatted.str();
+  return true;
+}
+
+} /* anonymous namespace */
+
 /* Address/size of each Translator object file (relocated to start_address). */
 struct ObjectAddress {
   uint64_t drp_config_addr = 0,      drp_config_size = 0;
@@ -147,6 +231,8 @@ public:
   std::vector<std::tuple<std::string, size_t, InOutDataType>> GetOutputInfo();
   void* GetOutputPtr(const std::string& name);
 
+  void ProfileRun(const std::string& profile_table, const std::string& profile_csv,
+                  int freq_index);
   void Run(int freq_index);
 
 private:
@@ -194,6 +280,7 @@ private:
 
   std::vector<NodeInfo> inputs_;
   std::vector<NodeInfo> outputs_;
+  std::string model_name_;
 
   /* GetOutput host-side buffers (persist until next GetOutput of same index) */
   std::vector<std::vector<uint8_t>> output_host_buf_;
@@ -759,6 +846,7 @@ bool DrpAiRuntimeWrapper::Impl::LoadModel(const std::string& model_dir, uint64_t
   /* (8) prepare output host buffers */
   output_host_buf_.assign(outputs_.size(), std::vector<uint8_t>());
 
+  model_name_ = basename_without_trailing_slashes(model_dir);
   loaded_ = true;
   log_info("LoadModel succeeded: " + model_dir);
   return true;
@@ -1059,6 +1147,116 @@ void DrpAiRuntimeWrapper::Impl::Run(int freq_index) {
   /* success: output is read on GetOutput() */
 }
 
+void DrpAiRuntimeWrapper::Impl::ProfileRun(const std::string& profile_table,
+                                           const std::string& profile_csv,
+                                           int freq_index) {
+  if (!loaded_) {
+    log_err_ne("ProfileRun called before LoadModel");
+    return;
+  }
+  if (profile_table.empty() || profile_csv.empty()) {
+    log_err_ne("ProfileRun: output paths must not be empty");
+    return;
+  }
+  if (profile_table == profile_csv) {
+    log_err_ne("ProfileRun: TXT and CSV output paths must be different");
+    return;
+  }
+
+  const int effective_freq_index =
+      freq_index < 1 ? 1 : (freq_index > 127 ? 127 : freq_index);
+  ProfileTiming timing{};
+  timing.timestamp = std::chrono::system_clock::now();
+  timing.start = std::chrono::steady_clock::now();
+  Run(effective_freq_index);
+  timing.end = std::chrono::steady_clock::now();
+
+  std::string timestamp;
+  if (!format_utc_timestamp(timing.timestamp, timestamp)) {
+    log_err_ne("ProfileRun: failed to format UTC timestamp");
+    return;
+  }
+
+  const double duration_us =
+      std::chrono::duration<double, std::micro>(timing.end - timing.start).count();
+  std::ostringstream duration;
+  duration << std::fixed << std::setprecision(3) << duration_us;
+
+  const std::string input_shapes = profile_shapes(inputs_);
+  const std::string output_shapes = profile_shapes(outputs_);
+  const std::vector<std::string> headers = {
+      "Name", "Input Shapes", "Output Shapes", "Duration (us)", "Frequency index"};
+  const std::vector<std::string> values = {
+      model_name_, input_shapes, output_shapes, duration.str(),
+      std::to_string(effective_freq_index)};
+
+  std::vector<size_t> widths;
+  widths.reserve(headers.size());
+  for (size_t i = 0; i < headers.size(); ++i) {
+    widths.push_back(std::max(headers[i].size(), values[i].size()));
+  }
+
+  auto append_table_row = [&widths](std::ostringstream& table,
+                                    const std::vector<std::string>& row) {
+    for (size_t i = 0; i < row.size(); ++i) {
+      if (i != 0) table << "  ";
+      table << std::left << std::setw(static_cast<int>(widths[i])) << row[i];
+    }
+    table << '\n';
+  };
+
+  std::ostringstream table;
+  table << "Timestamp: " << timestamp << "\n\n";
+  append_table_row(table, headers);
+  append_table_row(table, values);
+
+  std::ostringstream csv;
+  for (size_t i = 0; i < headers.size(); ++i) {
+    if (i != 0) csv << ',';
+    csv << headers[i];
+  }
+  csv << '\n';
+  for (size_t i = 0; i < values.size(); ++i) {
+    if (i != 0) csv << ',';
+    csv << csv_field(values[i]);
+  }
+  csv << '\n';
+
+  std::ofstream table_file(profile_table.c_str(), std::ios::out | std::ios::trunc);
+  if (!table_file.is_open()) {
+    log_err_ne("ProfileRun: failed to open TXT output: " + profile_table);
+    return;
+  }
+  std::ofstream csv_file(profile_csv.c_str(), std::ios::out | std::ios::trunc);
+  if (!csv_file.is_open()) {
+    log_err_ne("ProfileRun: failed to open CSV output: " + profile_csv);
+    return;
+  }
+
+  table_file << table.str();
+  csv_file << csv.str();
+  table_file.flush();
+  csv_file.flush();
+  if (!table_file) {
+    log_err_ne("ProfileRun: failed to write TXT output: " + profile_table);
+    return;
+  }
+  if (!csv_file) {
+    log_err_ne("ProfileRun: failed to write CSV output: " + profile_csv);
+    return;
+  }
+
+  table_file.close();
+  csv_file.close();
+  if (!table_file) {
+    log_err_ne("ProfileRun: failed to close TXT output: " + profile_table);
+    return;
+  }
+  if (!csv_file) {
+    log_err_ne("ProfileRun: failed to close CSV output: " + profile_csv);
+  }
+}
+
 /*****************************************
  * DrpAiRuntimeWrapper (public wrapper)
  *****************************************/
@@ -1134,16 +1332,13 @@ void DrpAiRuntimeWrapper::Run() {
   impl_->Run(1 /* freq_index = 1 */);
 }
 
-/* ProfileRun: NOT supported in v01 (spec section 4.9). Stub only. */
-void DrpAiRuntimeWrapper::ProfileRun(const std::string& /*profile_table*/,
-                                     const std::string& /*profile_csv*/) {
-  std::fprintf(stderr,
-    "[WARN ][DrpAiRuntimeWrapper] ProfileRun is not supported in v01.\n");
+void DrpAiRuntimeWrapper::ProfileRun(const std::string& profile_table,
+                                     const std::string& profile_csv) {
+  impl_->ProfileRun(profile_table, profile_csv, 1);
 }
 
-void DrpAiRuntimeWrapper::ProfileRun(const std::string& /*profile_table*/,
-                                     const std::string& /*profile_csv*/,
-                                     int /*freq_index*/) {
-  std::fprintf(stderr,
-    "[WARN ][DrpAiRuntimeWrapper] ProfileRun is not supported in v01.\n");
+void DrpAiRuntimeWrapper::ProfileRun(const std::string& profile_table,
+                                     const std::string& profile_csv,
+                                     int freq_index) {
+  impl_->ProfileRun(profile_table, profile_csv, freq_index);
 }

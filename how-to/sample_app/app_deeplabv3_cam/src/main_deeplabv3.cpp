@@ -438,7 +438,7 @@ void *R_Inf_Thread(void *threadid)
             goto err;
         }
 
-        runtime.Run();
+        runtime.Run(drpai_freq);
         /*Gets AI Inference End Time*/
         ret = timespec_get(&inf_end_time, TIME_UTC);
         if ( 0 == ret)

@@ -202,11 +202,7 @@ int main(int argc, char **argv)
             case 'f': {
                 int v = std::atoi(optarg);
                 freq_index = (v < 1) ? 1 : (v > 127) ? 127 : v;
-#ifdef V2H
                 std::cout << "[INFO] DRP-AI frequency index : " << freq_index << std::endl;
-#else
-                std::cout << "[INFO] DRP-AI frequency index is not used."<<std::endl;
-#endif
                 break;
             }
             case 'p': {
@@ -296,8 +292,8 @@ int main(int argc, char **argv)
         std::cout << "Getting profile data..." << std::endl;
         std::string profile_table = "./profile_table.txt";
         std::string profile_csv = "./profile.csv";
-        runtime.ProfileRun(profile_table, profile_csv);
-        std::cout << "[INFO] Profile data is saved as " << profile_table << "_*.txt & "<< profile_csv <<"_*.csv"<< std::endl;
+        runtime.ProfileRun(profile_table, profile_csv, freq_index);
+        std::cout << "[INFO] Profile data is saved as " << profile_table << " & " << profile_csv << std::endl;
     }
     if (output_bin)
     {

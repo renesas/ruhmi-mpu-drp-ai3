@@ -15,9 +15,13 @@ This directory contains solutions related to Renesas [RUHMI](https://www.renesas
 Available sample applications:   
 
 | Application | Model | Source Code | 
-|:--- |:---|:---|
-| Classification | ResNet50 |[LINK](./sample_app/app_resnet50_cam/) |
-| Semantic Segmentation | DeepLabv3 |   [LINK](./sample_app/app_deeplabv3_cam/) | 
+|:--- |:---|:---|   
+| Classification | ResNet50 | [LINK](./sample_app/app_resnet50_cam/) |   
+| Semantic Segmentation | DeepLabv3 | [LINK](./sample_app/app_deeplabv3_cam/) |    
+| Object Detection | YOLOx-s <br>(Re-trained by VOC) | [LINK](./sample_app/app_yolox_cam/) |   
+| Depth Estimation | MiDaS | [LINK](./sample_app/app_midas_cam/) |   
+| Pose Estimation | YOLOx-S Pose | [LINK](./sample_app/app_yolox_pose_cam/) |   
+| Face Landmark Detection | Face Landmarker | [LINK](./sample_app/app_face_landmarker_cam/) |   
 
 ## :dart: AI Use Case Applications for RZ/V2H and RZ/V2N
 
@@ -29,15 +33,15 @@ Available samples:
 | Multi Camera Vehicle Detection | YoloX |[LINK](./use_case_app/Multi_camera_vehicle_detection/) |
 | Analog Meter Reader | YoloX + UNET |[LINK](./use_case_app/analog_meter_reader/) |
 
-These sample applications are compatible with RZ/V2H AI SDK v6.00, RZ/V2N AI SDK v6.30 or later versions. <br>
-The RZ/V2H AI SDK v6.00 and the RZ/V2N AI SDK v6.30 are already available in the links below.
+These sample applications are compatible with RZ/V2H AI SDK v8.00 and RZ/V2N AI SDK v8.00. <br>
+The RZ/V2H AI SDK v8.00 and the RZ/V2N AI SDK v8.00 are already available in the links below.
 
-* [RZ/V2H AI SDK](https://www.renesas.com/ja/software-tool/rzv2h-ai-software-development-kit)
-* [RZ/V2N AI SDK](https://www.renesas.com/ja/software-tool/rzv2n-ai-software-development-kit)
+* [RZ/V2H AI SDK](https://www.renesas.com/software-tool/rzv2h-ai-software-development-kit)
+* [RZ/V2N AI SDK](https://www.renesas.com/software-tool/rzv2n-ai-software-development-kit)
 
 
 ## :gear: Validation Application
-Validation Application is a C++ application that allow users to verify the AI models compiled by RUHMI [^1] on the target board.  
+Validation Application is a C++ application that allow users to verify the AI models compiled by RUHMI on the target board.  
 
 - [Validation Application](./validation)
 

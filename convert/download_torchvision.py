@@ -1,15 +1,21 @@
 import os
-import json
-import traceback
-import subprocess
-from os.path import join
+import inspect
 import argparse
+from os.path import join
 
 import torch
 import torchvision
 
-class DictOutputModelWrapper(torch.nn.Module):
-    """ Wrapper class to convert output from dict to tuple  """
+
+class OutputWrapper(torch.nn.Module):
+    """Wrapper to make the model output a single plain tensor.
+
+    torchvision segmentation models (DeepLabv3 / FCN) return a dict
+    {"out": ..., "aux": ...}. Only "out" is needed for inference, so the
+    aux output is dropped. (Sorting the keys and returning all of them would
+    put "aux" before "out" and add an unwanted second output to the ONNX.)
+    """
+
     def __init__(self, model):
         super().__init__()
         self.model = model
@@ -17,69 +23,111 @@ class DictOutputModelWrapper(torch.nn.Module):
     def forward(self, inp):
         out = self.model(inp)
         if isinstance(out, dict):
-            return self.dict_to_tuple(out)
-        elif isinstance(out[0], dict):
-            return self.dict_to_tuple(out[0])
-        else:
-            return out
-
-    def dict_to_tuple(self, out_dict):
-        keys = sorted(list(out_dict.keys()))
-        out = tuple([out_dict[key] for key in keys])
+            return out["out"]
+        if isinstance(out, (tuple, list)):
+            # e.g. (logits, aux_logits) -> keep the main output only
+            return out[0]
         return out
 
-def save_pytorch():
-    """ Main function for downloading pytorch models.  """
-    parser = argparse.ArgumentParser(description='Download PyTorch model and save it.')
-    parser.add_argument("-t", "--model_type", dest="model_type", help="User specified model type")
-    parser.add_argument("-s", "--input_shape",dest="input_shape", help="User specified input shape")
-    parser.add_argument("-n", "--model_name", dest="model_name", help="User specified model name")
+
+def build_model(model_type, model_name):
+    """Get a pretrained model from the torchvision zoo."""
+    if model_type == "classification":
+        kwargs = {}
+        if model_name == "googlenet":
+            # Do not embed the input normalization inside the model.
+            kwargs["transform_input"] = False
+        return getattr(torchvision.models, model_name)(weights="DEFAULT", **kwargs)
+    if model_type == "segmentation":
+        return getattr(torchvision.models.segmentation, model_name)(weights="DEFAULT")
+    raise ValueError(f"Unknown model type: {model_type}")
+
+
+def export_onnx(model, dummy_input, onnx_path, opset):
+    """Export to a single .onnx file (no external .data), batch fixed to 1."""
+    kwargs = dict(
+        opset_version=opset,
+        input_names=["input"],
+        output_names=["output"],
+        do_constant_folding=True,
+    )
+    # Newer torch (>=2.5) defaults to the dynamo exporter, which can write
+    # external .data files. Force the legacy exporter when the option exists.
+    if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+        kwargs["dynamo"] = False
+    with torch.no_grad():
+        torch.onnx.export(model, dummy_input, onnx_path, **kwargs)
+
+
+def simplify_onnx(src, dst):
+    import onnx
+    from onnxsim import simplify
+
+    simplified, ok = simplify(onnx.load(src))
+    if not ok:
+        raise RuntimeError("onnxsim could not validate the simplified model")
+    onnx.save(simplified, dst)
+
+
+def check_onnx(model, dummy_input, onnx_path):
+    """Compare PyTorch and onnxruntime outputs."""
+    import onnxruntime as ort
+
+    with torch.no_grad():
+        ref = model(dummy_input).numpy()
+    sess = ort.InferenceSession(onnx_path, providers=["CPUExecutionProvider"])
+    got = sess.run(None, {sess.get_inputs()[0].name: dummy_input.numpy()})[0]
+    diff = abs(ref - got).max()
+    print(f"[check] {onnx_path}: output shape={got.shape}, max abs diff={diff:.2e}")
+
+
+def save_onnx():
+    """Main function for downloading torchvision models and saving as ONNX."""
+    parser = argparse.ArgumentParser(description="Download torchvision model and save it as ONNX.")
+    parser.add_argument("-t", "--model_type", dest="model_type", required=True,
+                        help="User specified model type (classification / segmentation)")
+    parser.add_argument("-s", "--input_shape", dest="input_shape", required=True,
+                        help="User specified input shape, e.g. 1,3,224,224")
+    parser.add_argument("-n", "--model_name", dest="model_name", required=True,
+                        help="User specified model name")
+    parser.add_argument("--opset", type=int, default=13, help="ONNX opset version (default: 13)")
+    parser.add_argument("--simplify", action="store_true",
+                        help="Run onnxsim and also save <name>_simpl.onnx")
+    parser.add_argument("--check", action="store_true",
+                        help="Compare PyTorch and onnxruntime outputs")
 
     args = parser.parse_args()
     model_name = args.model_name
-    model_type = args.model_type
-    input_shape = tuple(map(int, args.input_shape.split(',')))
+    input_shape = tuple(map(int, args.input_shape.split(",")))
 
-    # Model file name.
-    model_file = f'{model_name}.pt' 
-    # Output dir.
-    output_dir = f'{model_name}_torchvision_pytorch'
-
-    # Make output dir
-    output_dir = join('output', output_dir)
+    # Output dir (same layout as before).
+    output_dir = join("output", f"{model_name}_torchvision_pytorch")
     os.makedirs(output_dir, exist_ok=True)
+    onnx_path = join(output_dir, f"{model_name}.onnx")
 
     try:
-        if model_type == 'classification':
-            # Get model from torchvision zoo.
-            model = getattr(torchvision.models,
-                            model_name)(pretrained=True)
-
-        elif model_type == 'segmentation':
-            # Get model from torchvision zoo.
-            model = getattr(torchvision.models.segmentation,
-                            model_name)(pretrained=True)
-
-        # Custom model wrapper to convert dict output.
-        model = DictOutputModelWrapper(model)
-
-        strict = True
-
+        model = OutputWrapper(build_model(args.model_type, model_name))
         model.eval()
-        # Creat dummy data for trace.
-        dummy_input = torch.randn(*input_shape).random_(0, 1)
-        with torch.no_grad():
-            # Infer using dummy data.
-            _ = model(dummy_input)
-            # Get trace model.
-            scripted_model = torch.jit.trace(model, dummy_input, strict=strict).eval()
-        # Save model.
-        scripted_model.save(join(output_dir, model_file))
-        print(f'{model_name} saved.')
+
+        # Dummy data for tracing.
+        dummy_input = torch.randn(*input_shape)
+
+        export_onnx(model, dummy_input, onnx_path, args.opset)
+        print(f"{model_name} saved: {onnx_path}")
+
+        final_path = onnx_path
+        if args.simplify:
+            final_path = join(output_dir, f"{model_name}_simpl.onnx")
+            simplify_onnx(onnx_path, final_path)
+            print(f"{model_name} simplified: {final_path}")
+
+        if args.check:
+            check_onnx(model, dummy_input, final_path)
 
     except Exception as e:
-        print(f'Failed to save model:{e}')
+        print(f"Failed to save model: {e}")
         return
-        
-if __name__ == '__main__':
-    save_pytorch()
+
+
+if __name__ == "__main__":
+    save_onnx()

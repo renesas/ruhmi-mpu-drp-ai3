@@ -113,7 +113,7 @@ After completion of the setup, the user is expected of following things.
     cmake -DCMAKE_TOOLCHAIN_FILE=/ruhmi-mpu-drp-ai3/apps/toolchain/runtime.cmake ..
     make -j$(nproc)
     ```
-4. The following application file would be genarated in the `/ruhmi-mpu-drp-ai3/how-to/use_case_app/Driver_monitoring_system/src/build` directory
+4. The following application file would be generated in the `/ruhmi-mpu-drp-ai3/how-to/use_case_app/Driver_monitoring_system/src/build` directory
    - dms_detection_app
 <!--    >**Note:** Since RZ/V2N is a brother chip of RZ/V2H,  the same source code can be used.  -->
 

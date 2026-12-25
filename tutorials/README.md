@@ -1,6 +1,6 @@
 # Compile with Sample Scripts (RZ/V2H, RZ/V2N)
 
-There are three types of sample scripts to compile an AI model.
+There is one type of sample script to compile an AI model.
 
 1. Compile script with onnx model
 
@@ -46,7 +46,7 @@ For detailed information on available options for the DRP-AI Quantizer, please r
 
 ### Calibration Data Preparation & Pre-processing Guidelines for INT8 Quantization
 
-When using the sample script to compile the model, it includes the process of INT8 quantization. When using the sample model (specifically referring to the `resnet50-v1-7.onnx` through wget) and sample calibration data (specifically referring to the `calibrate_images_voc.tar` or `impleguide_calidata.zip` through wget), there is no need to make changes to the sample script.  
+When using the sample script to compile the model, it includes the process of INT8 quantization. When using the sample model (specifically referring to the `resnet50-v1-7.onnx`) and sample calibration data (specifically referring to the `calibrate_images_voc.tar` or `impleguide_calidata.zip`), there is no need to make changes to the sample script.  
 However, If using a model other than sample model or a dataset other than sample calibration data, certain modifications to the sample script are necessary to ensure the accuracy of the model after quantization. Please refer to the following content for specific adjustment methods.
 
 #### What is calibration in quantization
@@ -77,7 +77,7 @@ The `--images` option allows you to specify the folder containing your calibrati
 #### Define the preprocessing of calibration data
 
 Proper preprocessing of calibration data is essential for accurate quantization. It is crucial to ensure that the preprocessing of the calibration data is consistent with the preprocessing used to train the model, Thus it can maintaining accuracy after quantization.  
-Renesas has produced a function `pre_process_imagenet_pytorch()` in sample scripts which is designed to preprocess images for the calibration of the [ResNet50](./README.md#download-pretraind-onnx-model) model.
+Renesas has produced a function `pre_process_imagenet_pytorch()` in sample scripts which is designed to preprocess images for the calibration of the [Resnet18](https://github.com/onnx/models/raw/main/validated/vision/classification/resnet/model/resnet18-v1-7.onnx) model.
 Here's a breakdown of what the function does:
 
 ```python
@@ -114,47 +114,19 @@ To adapt this preprocessing function to your specific model, Another thing need 
 - Modifying Mean Value and Standard Deviation  
   - Mean Value (mean): This is a list of three values corresponding to the mean of the RGB channels. Update these values to match those used in your model's training.
   - Standard Deviation (stdev): This is a list of three values corresponding to the standard deviation of the RGB channels. Update these values to match those used in your model's training.  
-For example, if your model was trained with different mean and standard deviation values, Please edit the following `LINE 143` and `LINE 144` in the `compile_onnx_model_quant.py`:  
+The normalization parameters can be specified as options when compiling the model.
+For example, if your model was trained with the following mean and standard deviation values:
 
     ```python
     mean    = [0.485, 0.456, 0.406]
     stdev   = [0.229, 0.224, 0.225]
     ```
 
-### Notes Regarding Quantization Advanced options `--opts` Flag
+add the following options to the compile command:
 
-The DRP‑AI Quantizer has advanced options via the `--opts` flag.  
-
-Example of Correct Usage: <span style="color:green;">✅ OK</span>  
-```bash
--p "--opts activation_zeropoint True percentile_value 99.99"
-```
-
-
-When passing advanced options through `--quantization_option` or `-p`, keep the following in mind:  
-
-* **Single `--opts` Limitation**  
-The `--opts` flag should only appear once when pass parameter to argument `--quantization_option` or `-p`. Due to limitations in the Python command-line parser, multiple occurrences of `--opts` will cause unexpected behavior, where only the last `--opts` is processed.
-
-Example of Incorrect Usage: <span style="color:red;">❌ NG</span>  
-```bash
--p "--opts activation_zeropoint True --opts percentile_value 99.99"
-```  
-
-```bash
-work_dir=$PWD
-cd ${TOOL_DIR}
-python3 -m drpai_quantizer.cli_interface --calibrate_method MinMax \
-        --input_model_path ${work_dir}/${MODEL_DIR}/${INPUT} \
-        --output_model_path ${work_dir}/${OUTPUT} --tvm \
-        ${QUANT_OPTION} \
-        --opts exclude_act_func_dir ${work_dir}/exclude_operator
-```  
-Due to the hardcoded option `exclude_act_func_dir`, any additional advanced options provided via `--quantization_option` or `-p` with `--opts` flags will be ignored or overwritten.
-
-#### Workaround:  
-As a workaround, remove the hardcoded options(The `L67` in `run_quantization_onnx.sh`) from the shell script and instead consolidate all advanced quantization options through a single instance of the `--opts` flag, specified via `--quantization_option`  or `-p`.
-
+    ```bash
+    --norm_mean "[0.485, 0.456, 0.406]" --norm_std "[0.229, 0.224, 0.225]"
+    ```
 
 ----
 
@@ -168,7 +140,11 @@ If you want to explicitly disable Sparse mode (to ensure processing in Dense mod
 Please set `SPARSE_ENABLE=false`  as below.  
 
 ``` bash
-SPARSE_ENABLE=false python3 compile_onnx_model_quant.py ./resnet50-v1-7.onnx -o resnet50_v1_onnx -t $SDK -d $TRANSLATOR -c $QUANTIZER --images calibrate_images_voc 
+SPARSE_ENABLE=false python3 compile_onnx_model_quant.py \
+  ./resnet18-v1-7.onnx -o resnet18_v1_dense \
+  -t $SDK -d $TRANSLATOR -c $QUANTIZER \
+  --images \
+  $TRANSLATOR/../GettingStarted/tutorials/calibrate_sample/ 
 ```
 
 ----

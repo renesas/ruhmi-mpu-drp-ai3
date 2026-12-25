@@ -26,22 +26,16 @@ This sample only uses [resnet50](https://pytorch.org/vision/stable/models/resnet
 ```bash
 cd $REPO_ROOT/tutorials
 git checkout compile_onnx_model_quant.py
-sed -i 's/480, 640, 3/1080, 1920, 2/' compile_onnx_model_quant.py
-sed -i 's/\.BGR/.YUYV_422/' compile_onnx_model_quant.py
+cp compile_onnx_model_quant.py compile_resnet50.py
+sed -i 's/\.BGR/.YUYV_422/g' compile_resnet50.py
+sed -i 's/480, 640, 3/480, 640, 2/g' compile_resnet50.py # USB camera setting
+#sed -i 's/480, 640, 3/1080, 1920, 2/g' compile_resnet50.py # MIPI camera setting
 ```
 
-### Additional edit for USB Camera
-
-If you are using a USB camera, execute the following additional commands.
+### Run compile_resnet50.py
 
 ```bash
-sed -i -e 's/1080, 1920, 2/480, 640, 2/g' compile_onnx_model_quant.py
-```
-
-### Run compile_onnx_model_quant.py
-
-```bash
-python3 compile_onnx_model_quant.py \
+python3 compile_resnet50.py \
 $TRANSLATOR/../onnx_models/Resnet50v1_sparse90.onnx \
  -o resnet50_cam \
  -t $SDK \
@@ -57,7 +51,7 @@ $TRANSLATOR/../onnx_models/Resnet50v1_sparse90.onnx \
 
 ```bash
 cd $REPO_ROOT/../
-rm -r sample_resnet50_cam ; mkdir sample_resnet50_cam
+mkdir sample_resnet50_cam
 cp $REPO_ROOT/apps/assets/synset_words_imagenet.txt sample_resnet50_cam/
 cp $REPO_ROOT/how-to/sample_app/app_resnet50_cam/src/build/app_resnet50_cam sample_resnet50_cam/
 cp -r $REPO_ROOT/tutorials/resnet50_cam sample_resnet50_cam/
@@ -107,6 +101,40 @@ exit # After terminating the application.
   This is because when you run an application from a weston-terminal, you are switched to the "weston" user, which does not have permission to run the `/dev/xxx` device used in the application.
   
   > **Note2:** The chmod +x <filename> command is necessary if the *.tar.gz file or the application file does not have execution permission.
+
+#### Command-line arguments (optional)
+
+The DRP-AI frequency can be configured via command-line arguments.
+
+```sh
+./app_resnet50_cam <DRP0_max_freq_factor> <AI-MAC_freq_factor>
+```
+
+| Argument | Description | Default |
+| ---- | ---- | ---- |
+| 1st: `<DRP0_max_freq_factor>` | Frequency factor of DRP. Set this argument to 2. | 2 |
+| 2nd: `<AI-MAC_freq_factor>` | Frequency factor of DRP-AI (1 to 127). This value is passed to the `Run()` method of the DRP-AI Runtime Wrapper. | 2 (1000 MHz) |
+
+The relationship between the 2nd argument n and the DRP-AI operating frequency is as follows.
+
+| 2nd argument n | DRP-AI operating frequency [MHz] |
+| ---- | ---- |
+| 1, 2 | 1000 |
+| 3 | 630 |
+| 4 | 420 |
+| 5 | 315 |
+| n (3 ≤ n ≤ 127) | 1260 / (n - 1) |
+| 127 | 10 |
+
+To specify the 2nd argument, the 1st argument must also be specified. An example of running the application with the DRP-AI frequency set to 315 MHz is shown below.
+
+```sh
+./app_resnet50_cam 2 5
+```
+
+For details on lowering the DRP-AI frequency, refer to the guide that matches your software environment:
+- [System Stabilization Guide for AI SDK](../../tips/system_stabilization_method/README.md)
+- [System Stabilization Guide for VLP or BSP Plus](../../tips/system_stabilization_method_for_vlp501/README.md)
 
 ### 3. Following window shows up on HDMI screen
 

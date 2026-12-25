@@ -1,4 +1,4 @@
-# System Stabilization Guide
+# System Stabilization Guide for AI SDK
 
 ## Index
  1. [System stabilization procedure](#1-system-stabilization-procedure)<br>
@@ -18,10 +18,12 @@
   - [RZ/V2H](https://www.renesas.com/products/rz-v2h)
   - [RZ/V2N](https://www.renesas.com/products/rz-v2n)
 - Software Environment:
-  - RZ/V2H: [AI SDK](https://www.renesas.com/software-tool/rzv2h-ai-software-development-kit) v5.20 or later
-  - RZ/V2N: [AI SDK](https://www.renesas.com/software-tool/rzv2n-ai-software-development-kit) v6.00 or later<br><br>
+  - RZ/V2H: [AI SDK](https://www.renesas.com/software-tool/rzv2h-ai-software-development-kit) v8.00
+  - RZ/V2N: [AI SDK](https://www.renesas.com/software-tool/rzv2n-ai-software-development-kit) v8.00<br><br>
 
-This document is intended for AI system developers who use AI SDK in combination with RZ/V2H or RZ/V2N and aim to improve "system operation" performance, even at the cost of some reduction in AI performance. In this document, "system operation" refers to processing other than AI inference, such as image input and output of the information to external interfaces. The flowchart shown in Figure 1 should be referenced when "system operation" performance is insufficient.<br><br>
+If you are using RZ MPU Verified Linux Package or RZ Linux BSP Plus instead of AI SDK, refer to [System Stabilization Guide for VLP or BSP Plus](../system_stabilization_method_for_vlp501/README.md).<br><br>
+
+This document is intended for AI system developers who use AI SDK in combination with RZ/V2H or RZ/V2N and aim to improve "system operation" performance, even at the cost of some reduction in AI performance. In this document, "system operation" refers to processing other than AI inference that involves DDR memory access, such as data input and output via external interfaces (for example, MIPI, USB, and Ethernet) and data encoding and decoding. The flowchart shown in Figure 1 should be referenced when "system operation" performance is insufficient.<br><br>
 
 <div align="center">
   <img src="./images/flowchart.svg" alt="flowchart"/>
@@ -68,11 +70,11 @@ The relationship between the Run() method argument n (1 ≤ n ≤ 127) and the D
 <br>
 
 #### Example implementation in a sample program using the RUHMI API
-When applying the Run() method to an application, refer to [sample app](../../../how-to/sample_app/) as an example.
+When applying the Run() method to an application, refer to [sample app (app_resnet50_cam)](../../../how-to/sample_app/app_resnet50_cam/) as an example.
 In this application, the user can configure the DRP-AI frequency via a command-line argument (the second argument). The second argument is passed directly to the Run() method as its argument. The first argument must be set to 2. An example of running sample app with the DRP-AI frequency set to 315 MHz is shown below.
 
 ```
-# ./app_yolox_cam 2 5 
+# ./app_resnet50_cam 2 5
 ```
 ## 2. Technical background
 ### 2.1 Operating modes
@@ -127,7 +129,7 @@ In [How to Build RZ/V2N AI SDK Source Code](https://renesas-rz.github.io/rzv_ai_
 From the perspective of system stabilization, this procedure is not recommended. In particular, do not perform this procedure when using the ISP or Codec module.
 
 ### 2.3 AI inference time
-Reducing the DRP-AI frequency results in a lower DRP-AI execution speed.
+Reducing the DRP-AI frequency increases the AI inference time.
 There is no impact on AI accuracy.
 Examples of the relationship between the DRP-AI frequency and AI inference time ([inference-only measurements, with no "system operation"](../../../apps/README.md)) are provided below for reference.
 

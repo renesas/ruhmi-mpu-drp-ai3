@@ -167,7 +167,7 @@ After completion of the setup, the user is expected of following things.
 3. Create and move to the `build` directory.
     ```sh
     mkdir -p build && cd build
-    ``````
+    ```
 4. Build the application by following the commands below.  
     ```sh
     cmake -DCMAKE_TOOLCHAIN_FILE=/ruhmi-mpu-drp-ai3/apps/toolchain/runtime.cmake ..

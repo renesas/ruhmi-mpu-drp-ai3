@@ -39,6 +39,27 @@ def _translator_dir(opts):
     return os.path.normpath(candidate)
 
 
+# Translator entry script for each product (the V2N script adds "--device V2N").
+TRANSLATOR_SCRIPTS = {
+    "V2H": "run_Translator_v2h.sh",
+    "V2N": "run_Translator_v2n.sh",
+}
+
+
+def _translator_script(translator_dir):
+    """
+    Select the Translator entry script from the PRODUCT environment variable.
+      - "V2H" : run_Translator_v2h.sh
+      - "V2N" : run_Translator_v2n.sh
+    """
+    product = os.environ.get("PRODUCT")
+    if product not in TRANSLATOR_SCRIPTS:
+        raise RuntimeError(
+            "[Step2] PRODUCT must be V2H or V2N (got: %r)" % product
+        )
+    return os.path.join(translator_dir, TRANSLATOR_SCRIPTS[product])
+
+
 def _sparse_enabled():
     """
     Interpretation of the SPARSE_ENABLE environment variable.
@@ -63,7 +84,7 @@ def run_translator(int8_onnx_path, prepost_yaml_path, opts, output_dir):
         output_dir        : output directory (-o)
     """
     translator_dir = _translator_dir(opts)
-    run_sh = os.path.join(translator_dir, "run_Translator_v2h.sh")
+    run_sh = _translator_script(translator_dir)
 
     # PREFIX is derived from the output_dir name
     prefix = os.path.basename(os.path.normpath(output_dir))
@@ -72,7 +93,7 @@ def run_translator(int8_onnx_path, prepost_yaml_path, opts, output_dir):
 
     s_addr = opts.get("s_addr", "0x80000000")
 
-    # run_Translator_v2h.sh has no shebang, so it is started through bash.
+    # The Translator scripts have no shebang, so they are started through bash.
     cmd = [
         "bash", run_sh,
         prefix,
@@ -100,7 +121,7 @@ def run_translator(int8_onnx_path, prepost_yaml_path, opts, output_dir):
         except OSError:
             pass
 
-    # run_Translator_v2h.sh calls `python3 run.py` internally, so the directory
+    # The Translator scripts call `python3 run.py` internally, so the directory
     # of sys.executable is put at the head of PATH to use the same Python (venv)
     # as the wrapper.
     env = os.environ.copy()

@@ -51,6 +51,16 @@ To find more AI examples, please see [How-to](./how-to) page.
 - [Installing DRP-AI Extention Package](./pruning/setup/README.md)
 - [Pruning and retraining by DRP-AI Extension Package](./pruning/how-to/torchvision_resnet50/README.md)
 
+### System Stabilization Guide
+If "system operation" performance (processing other than AI inference, such as image input and output of the information to external interfaces) is insufficient while DRP-AI is running, refer to the guide that matches your software environment.
+
+- [System Stabilization Guide for AI SDK](./how-to/tips/system_stabilization_method/README.md)
+  - For users of [RZ/V2H AI SDK](https://www.renesas.com/software-tool/rzv2h-ai-software-development-kit) or [RZ/V2N AI SDK](https://www.renesas.com/software-tool/rzv2n-ai-software-development-kit).
+  - Describes how to switch the operating mode and how to lower the DRP-AI frequency.
+- [System Stabilization Guide for VLP or BSP Plus](./how-to/tips/system_stabilization_method_for_vlp501/README.md)
+  - For users of [RZ MPU Verified Linux Package v5.0.1](https://www.renesas.com/software-tool/rz-mpu-verified-linux-package-612-cip) or [RZ Linux BSP Plus for Kernel 6.12](https://renesas-rz.github.io/rz_linux_bsp_plus/).
+  - Describes how to lower the DRP-AI frequency.
+
 ----
 ## :gear: File Configuration
 

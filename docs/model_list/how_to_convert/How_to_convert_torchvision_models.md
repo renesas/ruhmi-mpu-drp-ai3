@@ -43,19 +43,24 @@ python3 -m venv ${REPO_ROOT}/convert/venvs/pytorch
 pip install torch==2.1.2 torchvision==0.16.2 \
     pytz opencv-python gitpython pandas requests pyyaml \
     tqdm matplotlib seaborn psutil ipython scipy smplx \
-    numpy==1.23.5
+    numpy==1.23.5 \
+    onnx onnxsim onnxruntime
 ```
 
-## 3. Download and save as TorchScript (.pt) files.
+## 3. Download and save as ONNX (.onnx) files.
 
 Use the following script to get the model. \
+The model is exported directly to a single `.onnx` file (batch size fixed to 1, no external `.data` file). \
 Set the options refer to the following table.
 
-|option |value                                           |
-|-------|------------------------------------------------|
-|-t     |`Task` column in the table above                |
-|-s     |`Input shape` column in the table above         |
-|-n     |`Download model name` column in the table above |
+|option        |value                                                              |
+|--------------|-------------------------------------------------------------------|
+|-t            |`Task` column in the table above                                   |
+|-s            |`Input shape` column in the table above                            |
+|-n            |`Download model name` column in the table above                    |
+|--opset       |(optional) ONNX opset version. Default: 13                         |
+|--simplify    |(optional) Run onnxsim and also save `<name>_simpl.onnx`           |
+|--check       |(optional) Compare PyTorch and onnxruntime outputs                 |
 ---
 
 ```sh
@@ -64,17 +69,23 @@ cd $REPO_ROOT/convert/
 python download_torchvision.py \
     -t segmentation \
     -s 1,3,224,224 \
-    -n deeplabv3_resnet50
+    -n deeplabv3_resnet50 \
+    --simplify --check
 ```
 
-After the above script is executed, the following file will be generated.
+After the above script is executed, the following files will be generated.
 
 ```sh
 ${REPO_ROOT}/convert
  └── output
       └── deeplabv3_resnet50_torchvision_pytorch
-           └── deeplabv3_resnet50.pt
+           ├── deeplabv3_resnet50.onnx
+           └── deeplabv3_resnet50_simpl.onnx   # only with --simplify
 ```
+
+Notes:
+ - For DeepLabv3 / FCN, only the `out` output is exported (the `aux` output is dropped).
+ - For GoogleNet, `transform_input=False` is used and no aux branch is included.
 
 ## 4. Delete the environment for Torchvision models.
 
