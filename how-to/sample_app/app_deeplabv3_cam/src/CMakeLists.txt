@@ -22,13 +22,13 @@ endif()
 set(REPO_ROOT "$ENV{REPO_ROOT}")
 include_directories(./)
 include_directories(${REPO_ROOT}/apps)
-include_directories(${REPO_ROOT}/how-to/sample_app_v2h/common_files)
-include_directories(${REPO_ROOT}/how-to/sample_app_v2h/common_files/package)
+include_directories(${REPO_ROOT}/how-to/sample_app/common_files)
+include_directories(${REPO_ROOT}/how-to/sample_app/common_files/package)
 #include_directories(SYSTEM $ENV{OECORE_NATIVE_SYSROOT} ${POKY_PATH}/usr/include )
 
 set(EXE_NAME ${PROJECT_NAME}) 
 
-file(GLOB SRC * ${REPO_ROOT}/how-to/sample_app_v2h/common_files/* ${REPO_ROOT}/apps/DrpAiRuntimeWrapper.*
+file(GLOB SRC * ${REPO_ROOT}/how-to/sample_app/common_files/* ${REPO_ROOT}/apps/DrpAiRuntimeWrapper.*
     ${REPO_ROOT}/apps/PreRuntime.h ${REPO_ROOT}/apps/PreRuntimeV2H.cpp)
 
 if("${APP_NAME}" STREQUAL "app_yolov2_cam")

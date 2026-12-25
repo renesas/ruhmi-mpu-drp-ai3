@@ -1,5 +1,7 @@
 FROM ubuntu:22.04
 
+# PRODUCT selects the target board: V2H (RZ/V2H, default) or V2N (RZ/V2N).
+# To build the RZ/V2N image: docker build --build-arg PRODUCT=V2N ...
 ARG PRODUCT="V2H"
 
 # Update gcc/g++ compiler
@@ -13,7 +15,7 @@ RUN echo "deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https:
 RUN DEBIAN_FRONTEND=noninteractive apt-get update --fix-missing
 RUN DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake-data=3.28.1-* cmake=3.28.1-*
 RUN DEBIAN_FRONTEND=noninteractive apt-get install -y libgl1 libjpeg-dev
-RUN DEBIAN_FRONTEND=noninteractive apt-get install -y git vim llvm-14 file g++-13 gcc-13
+RUN DEBIAN_FRONTEND=noninteractive apt-get install -y git vim file g++-13 gcc-13
 
 RUN update-alternatives --install /usr/bin/python python /usr/bin/python3 1
 RUN update-alternatives --config python
@@ -40,6 +42,7 @@ RUN echo 'export SDK="`find /opt/ -name "sysroots"`/../"' >> ~/.bashrc
 ENV PYTHONPATH="/opt/DRP-AI_Translator_i8/drpAI_Quantizer/"
 ENV TRANSLATOR="/opt/DRP-AI_Translator_i8/translator/"
 ENV QUANTIZER="/opt/DRP-AI_Translator_i8/drpAI_Quantizer/"
+# Used by the tutorials scripts. Planned for removal (see the PRODUCT discussion).
 ENV PRODUCT="${PRODUCT}"
 
 WORKDIR $REPO_ROOT/3rdparty

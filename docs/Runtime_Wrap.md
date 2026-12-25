@@ -98,11 +98,20 @@ void DrpAiRuntimeWrapper::ProfileRun(const std::string& profile_table,
                                        const std::string& profile_csv);
 void DrpAiRuntimeWrapper::ProfileRun(const std::string& profile_table,
                                        const std::string& profile_csv, 
-                                       int freq_index); // Works only on the RZ/V2H.
+                                       int freq_index); // Works only on the RZ/V2H and RZ/V2N.
 ```
 
 ### Note
-TO BE UPDATED
+
+- Call `ProfileRun` after `LoadModel` succeeds and after setting the input with `SetInput`.
+- Each call runs the whole model once. It does not warm up or average multiple runs. Use it in place of `Run` when profiling; it performs an additional inference and updates the model output.
+- The two-argument overload uses `freq_index = 1`. The three-argument overload clamps `freq_index` to the same range as `Run(int)`, from 1 through 127.
+- `Duration (us)` uses a monotonic clock. Measurement starts immediately before calling the internal `Run` and ends immediately after it returns. It excludes model loading, input/output transfers, and profile-file writing.
+- Each output contains one whole-model record with `Name`, `Input Shapes`, `Output Shapes`, `Duration (us)`, and `Frequency index`. Input/output names are omitted; shapes and data types follow the order in `prepost_*.yaml`.
+- `profile_table` and `profile_csv` are used as the exact output paths. Existing files are overwritten; no suffix or extension is added. TXT contains a UTC `Timestamp` header; CSV contains the record columns without a timestamp.
+- `Timestamp` comes from the board's system clock. It advances while Linux is running without Ethernet, but accuracy depends on the system clock being set, for example by an RTC or time synchronization.
+- The API returns `void`; errors are reported in the wrapper's error log. `ProfileRun` does not inspect the inference result and writes its profile after `Run` returns even when `Run` logged an error. In that case, the duration ends at the early return and does not represent a completed inference.
+- If CPU fallback and subgraph profiling are added in the future, `Device` (`DRP_AI3` or `CPU`) and `Profile record count` are intended as per-record list items. They are not emitted by the current whole-model profile.
 
 ### Return
 
@@ -120,7 +129,7 @@ TO BE UPDATED
 #include "DrpAiRuntimeWrapper.h"
 
 void DrpAiRuntimeWrapper::Run(void);
-void DrpAiRuntimeWrapper::Run(int freq_index); // Works only on the RZ/V2H.
+void DrpAiRuntimeWrapper::Run(int freq_index); // Works only on the RZ/V2H and RZ/V2N.
 ```
 
 ### Note
